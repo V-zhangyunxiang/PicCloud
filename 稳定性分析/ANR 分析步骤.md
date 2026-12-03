@@ -266,19 +266,10 @@ ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObser
 
 ### 线程池最佳实践
 
-1. **核心参数配置**
+**核心参数配置**
    - 核心线程数：根据任务类型调整（CPU密集型 vs I/O密集型）
    - 最大线程数：避免创建过多线程导致上下文切换开销
    - 队列大小：设置合理的有界队列
-
-2. **监控与告警**
-```java
-// 添加线程池监控
-Log.d("THREAD_POOL", "Active: ${pool.activeCount}, Queue: ${pool.queue.size}");
-if (pool.queue.size() > threshold) {
-    Log.w("THREAD_POOL", "队列堆积警告！");
-}
-```
 
 ## 五、ANR 排查 Checklist
 
