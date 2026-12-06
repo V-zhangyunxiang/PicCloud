@@ -8,7 +8,7 @@
 调用 `startActivity` 后，通过 `Instrumentation` 获取 AMS 的 Binder 代理，发起跨进程（IPC）请求。
 
 **2. 系统端（AMS 决策与孵化）：**  
-AMS 接收后校验 Intent 和权限，回调旧 Activity 的 `onPause`，并根据启动模式（LaunchMode）计算目标栈。**若主进程不存在**，AMS 会(通过 Socket) 向 Zygote 发起 fork 请求创建主进程。
+AMS 接收后~~校验 Intent 和权限，回调旧 Activity 的 `onPause`~~，并根据启动模式（LaunchMode）计算目标栈。**若主进程不存在**，AMS 会(通过 Socket) 向 Zygote 发起 fork 请求创建主进程。
 
 **3. 应用端（事务回调与生命周期）：**  
 主进程启动后执行 `ActivityThread.main()` 向 AMS 注册。AMS 通过反向 Binder 回调启动事务，主进程通过 **Handler H** 从 Binder 线程切到主线程，最终由 `Instrumentation` 反射创建 Activity，并顺序执行 `onCreate` → `onStart` → `onResume`。
@@ -745,7 +745,7 @@ AIDL 适合跨进程的方法调用(行为)；而 ContentProvider 专门为**结
 
 ## RecyclerView 每一级缓存具体作用是什么，分别在什么场景下会用到哪些缓存
 
-RecyclerView 的缓存机制本质上是为了**减少数据绑定**和**减少反射创建 View**的开销。
+RecyclerView 的缓存机制本质上是为了**减少数据绑定**和**减少反射创建 View** 的开销。
 
 第一级：Scrap (屏幕内缓存)
 

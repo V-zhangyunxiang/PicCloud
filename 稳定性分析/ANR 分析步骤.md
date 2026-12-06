@@ -7,7 +7,7 @@ Application Not Responding - 应用程序无响应。当主线程在特定时间
 
 ### 触发条件
 - **输入事件**：5 秒内未响应
-- **BroadcastReceiver**：10 秒内未完成
+- **BroadcastReceiver**：10 秒内未完成(前台)
 - **Service**：20 秒内未完成（前台服务）
 
 ## 二、ANR 日志结构解析
