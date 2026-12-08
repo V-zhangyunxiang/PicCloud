@@ -1049,7 +1049,7 @@ Android 内置了几种实现：
 
 图片在内存中占用的空间与它在磁盘上的文件大小(压缩包大小)**没有直接关系**，而是由图片**分辨率**和**像素格式**决定的，图片在磁盘上通过 JPEG 或 PNG 算法进行了压缩，但显示时必须解压成位图。 在实际开发中（如 Android/iOS），如果显示区域比原图小，我们会进行“采样缩放”（Downsampling），只加载缩放后的像素到内存中，从而节省空间。
 
-内存占用的计算公式 = **`图片实际加载的宽 × 图片实际加载的高 × 每像素字节数`**。
+内存占用的计算公式 = **图片实际加载的宽 × 图片实际加载的高 × 每像素字节数**。
 
 **内存占用 = (原始宽 × 缩放比例) × (原始高 × 缩放比例) × 每像素字节数**。
 
@@ -1614,14 +1614,13 @@ OkHttp 使用责任链模式来组织拦截器，使得每个拦截器都能有�
 
    **根本原因是长生命周期对象持有短生命周期对象**。常见场景有:
 
-- 长生命周期对象(单例、静态变量)严禁持有 Activity Context，统一使用 `ApplicationContext`。
-- 非静态内部类/匿名内部类默认持有外部类引用，需改为**静态内部类 + 弱引用**。
-- IO 流、注册的 Receiver/Listener 必须在对应的生命周期(如 `onStop/onDestroy`)成对释放。
-- 无限循环的属性动画如果没有在 `onDestroy` 中 `cancel`，Animator 会持有 View 的引用，View 持有 Activity，导致泄漏。
-- 在 `onDestroyView` 中必须置空 `_binding`引用。
+- 长生命周期对象(如单例、静态变量)严禁持有 Activity Context，统一使用 `ApplicationContext`。
+- 非静态内部类/匿名内部类默认持有外部类引用，将使得外部类无法被垃圾回收器（GC）回收，需改为**静态内部类 + 弱引用，并在外部类结束生命周期时，清空 Handler 内的消息队列**或**在外部类结束生命周期时，强制结束线程**。
+- 资源对象使用后未关闭(如 Receiver、File、Bitmap、自定义 Listener)，这些资源将不会被回收，必须在对应的生命周期(如 `onStop/onDestroy`)释放。
+- 无限循环的属性动画如果没有在 `onDestroy` 中 `cancel`，Animator 会持有 View 的引用，View 持有 Activity，需要在 Activity 退出时主动取消动画。
 - 不要在 XML 中直接写 WebView，而是动态 `add`，先从父容器 `remove`，再调用 `webView.removeAllViews()`，最后 `webView.destroy()`。
-- 使用 **LeakCanary** 监控，早发现早修复。
-
+- 在 `onDestroyView` 中必须置空 `_binding`引用。
+- 使用 **LeakCanary** 线下监控，早发现早修复。
 
 2. 避免内存抖动和大图加载。
 
@@ -1632,7 +1631,7 @@ OkHttp 使用责任链模式来组织拦截器，使得每个拦截器都能有�
 - **使用更优的图片格式**：使用 `WebP` 格式。
 - **缓存管理**：合理设置 `LruCache` 大小。
 
-  2.2 严禁在 **`onDraw` 或循环**中创建大量对象，避免内存抖动。
+  2.2 严禁在**`onDraw` 或循环中创建大量对象**，避免内存抖动。
 
 ### 布局 + 绘制
 
@@ -2820,7 +2819,6 @@ App 就像一个气球。
 * 存储自身的运行时数据(Mark Word)，被设计成 1 个非固定的数据结构以便在极小的空间存储尽量多的信息。
 
 *  类型指针
-
    确定这个对象是哪个类的实例，如果对象是数组，那么在对象头中还必须有一块用于记录数组长度的数据。
 
 **实例数据**
@@ -2870,7 +2868,6 @@ Java 通过**栈上的对象引用访问堆上的对象实例**。有 2 种访�
     标记出所有需要回收的对象，统一清除被标记的对象。
 
     优点：实现简单。
-
     缺点：产生大量不连续的碎片，当需要较大空间时，需要多次触发回收。
 
 *   **复制算法**
@@ -2882,7 +2879,7 @@ Java 通过**栈上的对象引用访问堆上的对象实例**。有 2 种访�
 
 *   **标记-整理**
 
-    在标记-清除基础上，标记后让所有存活的对象都向一端移动，统一清除端以外的对象。
+    **在标记-清除基础上**，标记后让所有存活的对象都向一端移动，统一清除端以外的对象。
 
     优点： 避免了不连续碎片问题，避免了复制算法的空间浪费。
     缺点：移动需要更新引用，开销大。
@@ -2891,13 +2888,13 @@ Java 通过**栈上的对象引用访问堆上的对象实例**。有 2 种访�
 
     年轻代、年老代占比为 1:2。
 
-    新生代对象存活时间短，**回收频率高，采用复制算法**，Eden:From:To = 8:1:1，新生代 Eden + From Survivor 空间不足时，执行 Minor GC，仍然存活的对象复制到 To Survivor 区域，然后一次性清理 Eden、From Survivor 区域，**From Survivor、To Survivor 角色是动态切换的**。
+    **年轻代对象存活时间短，回收频率高，采用复制算法**，Eden:From:To = 8:1:1，新生代 Eden + From Survivor 空间不足时，执行 Minor GC，仍然存活的对象复制到 To Survivor 区域，然后一次性清理 Eden、From Survivor 区域，**From Survivor、To Survivor 角色是动态切换的**。
 
     **Eden、From Survivor 区域上存活对象所需内存大小 > To Survivor 区域怎么办？**
 
     存不下来的对象会通过**内存分配担保机制**暂时保存在年老代。
 
-    年老代对象存活时间长，**回收频率低，采用标记-清除或标记-整理算法**，老年代空间不足时，执行 Major GC。**大对象、年龄达到阈值(默认 15)的对象都分配到老年代**。
+    **年老代对象存活时间长，回收频率低，采用标记-清除或标记-整理算法**，老年代空间不足时，执行 Major GC。**大对象、年龄达到阈值(默认 15)的对象都分配到老年代**。
 
 ## 基础
 
@@ -2941,7 +2938,7 @@ lambda 表达式
 
 虚引用：任何时候都可能被回收。常用于跟踪对象的 GC 情况。
 
-除了强引用，其它 3 种都可以与引用队列结合使用，当引用对象被回收时，引用本身会被放入队列。
+除了强引用，其它 3 种都可以与引用队列结合使用，**当引用对象被回收时，引用本身会被放入队列。**
 
 ### 移除 List 中的元素为什么要使用迭代器而不是 for 循环
 
@@ -3112,7 +3109,7 @@ public class Singleton {
 
 - ArrayList 基于数组，支持随机访问，查询快增删慢，需要移动大量元素，默认大小为 10。扩容操作需要调用把原数组整个复制到新数组中，大小是原有的 1.5 倍。非线程安全。
 
-- LinkedList 基于双向链表，增删时只需要修改指针，但查询慢。非线程安全。
+- LinkedList 基于双向链表，增删时只需要修改指针，增删快查询慢。非线程安全。
 
 ### HashSet 与 TreeSet 区别
 
@@ -3138,7 +3135,7 @@ public class Singleton {
 
 ### HashMap 与 TreeMap 区别
 
-- HashMap 按照 key 的 hashCode 值确定位置，是无序的 (存入时的顺序与输出的顺序不一致)。
+- HashMap 按照 key 的 hashCode 值确定位置，是无序的 (存入时的顺序与输出时的顺序不一致)。
   LinkedHashMap 使用双向链表来维护元素的顺序，存入和输出时顺序一致。
 
 - TreeMap 按照 key 升序排列，实现 Comparator 接口，重写 compare 方法可自定义排序。
@@ -3280,12 +3277,14 @@ public class MyRunnable implements Runnable {
 ---
 - 对象锁 & 实例方法
 
-  同一个实例的多个 synchronized 方法互斥；不同实例之间不互斥；非 synchronized 方法不需要锁，任何时候都可以访问。
+  同一个实例的多个 synchronized 方法互斥。
+  不同实例之间不互斥。
+  非 synchronized 方法不需要锁，任何时候都可以访问。
 ---
 - 类锁 & 静态方法
 
   类锁锁的是 `类名.class` 对象，全局唯一。静态 synchronized 方法和非静态 synchronized 方法之间不互斥。
-   
+---
   ```java
   public void Method(){ 
     synchronized (this){ 
@@ -3347,7 +3346,7 @@ condition.signalAll(); // 唤醒所有等待线程
 *   synchronized 是 Java 中的关键字，Lock 是一个接口。
 *   synchronized 会自动释放锁，Lock 必须手动释放锁。
 *    synchronized 不能中断锁，Lock 可以用 interrupt 来中断等待。
-*   synchronized 是非公平锁，它无法保证等待的线程获取锁的顺序，Lock 可以设置是否为公平锁。
+*   synchronized 是非公平锁，它无法保证等待的线程获取锁的顺序(非先到先得)，Lock 可以设置是否为公平锁。
 
 ### 并发的三大特性
 
@@ -3367,7 +3366,7 @@ condition.signalAll(); // 唤醒所有等待线程
 
 **volatile 作用**
 
-默认情况下线程中变量的修改，对于其他线程并不是立即可见。
+默认情况下线程中变量的修改，对于其他线程并不是立即可见，使用 volatile 修饰变量后：
 
 1. 保证可见性。修改后立即写入主内存，其他线程立即可见。
 
@@ -3379,7 +3378,7 @@ volatile 不能保证线程的原子性，且只能用于变量中。
 
 ### volatile 关键字这么好，可不可以每个地方都使用
 
-不行，只有当需要保证线程安全时才去使用它，否则频繁写入读取主内存消耗性能。
+不行，只有当需要保证线程安全时才去使用它，否则频繁读写主内存消耗性能。
 
 ### 多线程环境下 i++ 这种操作使用 volatile 能保证结果准确吗
 
@@ -3403,7 +3402,7 @@ CAS 指令需要有 3 个操作数，分别是内存地址 V、旧的预期值 A
 
 **ABA 问题**
 
-某个值原始值为 A，被修改成了 B，然后又被改成了 A，CAS 认为该值没有变更过，可以通过添加版本号来加强验证解决 ABA 问题。
+某个值原始值为 A，被修改成了 B，然后又被改成了 A，CAS 认为该值没有变更过，可以通过**添加版本号**来加强验证解决 ABA 问题。
 
 ### sleep 与 wait 区别
 
@@ -3433,7 +3432,7 @@ class MyRunnable implements Runnable {
     @Override
     public void run() {
         while (true) {
-            synchronized (this) 
+            synchronized (this) {
                 // 唤醒另一个等待的线程
                 notify();  
                 if (number <= 100) {
@@ -3501,7 +3500,7 @@ public static void main(String[] args) {
 
   - wait + notify
 ```java
-class Bakery {
+class BreadFactory {
     private int breadCount = 0;  // 面包数量
     private final int MAX_BREAD = 5;  // 最大容量
     
@@ -3515,7 +3514,6 @@ class Bakery {
                 Thread.currentThread().interrupt();
             }
         }
-        
         breadCount++;
         System.out.println(Thread.currentThread().getName() + ": 生产了一个面包，当前数量: " + breadCount);
         notifyAll();  // 唤醒可能等待的消费者
@@ -3531,7 +3529,6 @@ class Bakery {
                 Thread.currentThread().interrupt();
             }
         }
-        
         breadCount--;
         System.out.println(Thread.currentThread().getName() + ": 消费了一个面包，当前数量: " + breadCount);
         notifyAll();  // 唤醒可能等待的生产者
@@ -3540,12 +3537,13 @@ class Bakery {
 
 public class BakeryTest {
     public static void main(String[] args) {
-        Bakery bakery = new Bakery();
+         //创建资源对象
+        BreadFactory bf = new BreadFactory();
         
-        // 生产者线程
+        // 生产者线程，run 方法的 lambda 表达式写法。
         Thread producer = new Thread(() -> {
             for (int i = 0; i < 10; i++) {
-                bakery.produce();
+                bf.produce();
                 try {
                     Thread.sleep(100);  // 模拟生产时间
                 } catch (InterruptedException e) {
@@ -3554,10 +3552,10 @@ public class BakeryTest {
             }
         }, "生产者");
         
-        // 消费者线程
+        // 消费者线程，run 方法的 lambda 表达式写法。
         Thread consumer = new Thread(() -> {
             for (int i = 0; i < 10; i++) {
-                bakery.consume();
+                bf.consume();
                 try {
                     Thread.sleep(150);  // 模拟消费时间
                 } catch (InterruptedException e) {
@@ -3579,11 +3577,11 @@ public class BakeryTest {
 优点
 
 - Kotlin 引入了可空类型，减少了空指针异常的风险。
-- 函数式编程提供了更强大的扩展性和灵活性。
+- 函数式编程提供了更强大的扩展性和灵活性，减少了样板代码。
 - 类型推断减少了代码中的类型声明。
 - 支持扩展函数、属性。
 - 支持原生的协程，提供了轻量级的并发解决方案。
-- 语法更加紧凑，减少了样板代码。
+- KTX 扩展。
 
 缺点
 
@@ -3628,7 +3626,7 @@ data class User(val name: String, val age: Int)
 
 - 无法访问私有成员
 - 不能被子类重写
-- 成员函数优先级高于扩展函数
+- 函数同名时，成员函数优先级高于扩展函数
 
 ## 高阶函数是什么，inline 在其中的作用是什么
 
@@ -3638,7 +3636,7 @@ data class User(val name: String, val age: Int)
 
 - **返回一个函数**。
 
- Lambda 本质上是函数类型的实例。在 JVM 上，它通常会被编译成一个对象（如 `Function1`、`Function2`），因此普通高阶函数**每次调用都可能产生额外的对象分配和方法调用开销**。
+ **Lambda 本质上是函数类型的实例**。在 JVM 上，它通常会被编译成一个对象（如 `Function1`、`Function2`），因此普通高阶函数**每次调用都可能产生额外的对象分配和方法调用开销**。
 
 **内联（inline）** 是编译期的一种优化手段，把被调用函数的**函数体代码**直接“复制粘贴”到调用处，而不是通过函数调用的方式跳转过去执行。
 
@@ -3646,9 +3644,14 @@ data class User(val name: String, val age: Int)
 
 **“局部”和“非局部”描述的是返回动作的影响范围**，Lambda 内**用 `return@label` 只退出自己**，是局部；**用 `return` 跳出 Lambda 并退出外层函数**，作用范围超出了局部，所以叫非局部。
 
-- **`inline`**：函数体内联，所有 Lambda 也内联，允许非局部返回。
-- **`noinline`**：被标记的 Lambda 不内联，禁止非局部返回，当成普通对象用。
-- **`crossinline`**：被标记的 Lambda 内联，但禁止非局部返回，适合跨上下文调用。
+| 关键字               | 修饰目标           | 核心作用                                                                                 |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------ |
+| **`inline`**      | **函数**         | 在编译时将函数体（包括 Lambda 参数）直接“复制粘贴”到调用处，以消除高阶函数带来的运行时开销。                                  |
+| **`crossinline`** | **函数类型参数（形参）** | 对某个 Lambda 参数进行“加固”，**禁止其使用非局部返回（`return`）**，但允许该参数在另一个执行上下文（如另一个 Lambda 或对象）中被间接调用。 |
+
+- **`inline`**：函数体内联，所有 Lambda 参数也内联(**有两层内联**)，允许非局部返回。
+- **`crossinline`**：被标记的 Lambda 参数内联，但禁止非局部返回，适合跨上下文调用。
+- **`noinline`**：被标记的 Lambda 参数不内联，禁止非局部返回，当成普通对象用。
 
 ## Kotlin与 Java 代码互操作的方式和注意事项
 
@@ -3847,7 +3850,7 @@ Cancelled：协程已被取消（最终状态）。
 **包含 2 种类型：**
 
 - 普通 `Job`：父协程取消会“递归取消所有子协程”，子协程失败会导致父协程取消，进而取消所有兄弟协程。异常会向上传播，形成“一损俱损”的效果。
-- `SupervisorJob`：父协程取消会“递归取消所有子协程”，但子协程失败不影响父协程和其他兄弟协程，各子协程独立。
+- `SupervisorJob`：父协程取消会“递归取消所有子协程”，但**子协程失败不影响父协程和其他兄弟协程，各子协程独立**。
 
 **Job vs SupervisorJob**
 
@@ -3880,9 +3883,9 @@ Cancelled：协程已被取消（最终状态）。
 
 **async-有返回值**
 
-**执行一段工作并“异步获取”它的返回值**。通过调用 `Deferred.await()` 来获取结果（`T` 是结果的类型）,**`await()` 是一个挂起函数，会暂停当前协程，任务完成后返回结果**。异常会被 Deferred 捕获，在调用 await() 是抛出。
+**执行一段工作并“异步获取”它的返回值**。通过调用 `Deferred.await()` 来获取结果（`T` 是结果的类型）,**`await()` 是一个挂起函数，会暂停当前协程，任务完成后返回结果**。异常会被 Deferred 捕获，在调用 await() 时抛出。
 
-Deferred 是 Job 的子类，代表“有返回值的协程任务”，用于获取协程执行的结果（类似 Java 的Future）。Future.get() 是阻塞式的（会卡住当前线程），而 Deferred.await() 是暂停式的，效率更高。
+Deferred 是 Job 的子类，代表“有返回值的协程任务”，用于获取协程执行的结果（类似 Java 的Future）。**Future.get() 是阻塞式的（会卡住当前线程），而 Deferred.await() 是暂停式的，效率更高。**
 
 ## withContext 函数的作用是什么
 
@@ -3934,8 +3937,8 @@ suspend 函数是被 Kotlin 编译器标记为“可暂停执行”的特殊函�
 
 ## suspend 函数和普通函数的区别是什么
 
-- suspend 函数可中途暂停，后续恢复，普通函数是一次性执行到底的(除非抛异常)。
-- suspend 函数暂停时不占用线程，普通函数执行时会一直占用线程直到返回。
+- suspend 函数**可中途暂停，后续恢复**，普通函数是一次性执行到底的(除非抛异常)。
+- suspend 函数**暂停时不占用线程**，普通函数执行时会一直占用线程直到返回。
 
 ## suspend 函数的底层实现原理是什么
 
@@ -4330,10 +4333,10 @@ Flow 是“可终止的数据流”。
 
 ## Flow 冷流的特点是什么？与热流的区别？
 
-冷流的核心特点可概括为“按需工作，一对一绑定”。不收集则不发射，每个收集者都会触发上游重新执行发射逻辑（即多个收集者对应多个独立的上游实例），彼此数据不共享。
+冷流的核心特点可概括为“按需工作，一对一绑定”。**不收集则不发射，每个收集者都会触发上游重新执行发射逻辑（即多个收集者对应多个独立的上游实例），彼此数据不共享**。
 
 热流是指“独立于收集者工作，数据可被多收集者共享”的数据流，其核心特点与冷流完全相反。
-无论是否有收集者都会发射，所有收集者共享同一个上游实例，接收的数据是相同的（除非配置了重放策略）。
+**无论是否有收集者都会发射，所有收集者共享同一个上游实例，接收的数据是相同的**（除非配置了重放策略）。
 
 ![[冷流 VS 热流.png]]
 
