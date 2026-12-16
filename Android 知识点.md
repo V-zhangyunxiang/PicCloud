@@ -1606,7 +1606,7 @@ OkHttp 使用责任链模式来组织拦截器，使得每个拦截器都能有�
 2. 在 5 秒延时和手动触发 GC 后，如果该对象仍未出现在引用队列中，系统就认为它发生了泄漏。
 3. 当泄漏对象达到阈值，LeakCanary 会触发一次堆转储，计算出从 GC Roots 到泄漏对象的最短引用路径，生成一份详细的泄露报告。
 
-## 性能优化
+## 性能优化(简约版)
 
 ### 内存
 
@@ -2049,7 +2049,7 @@ DecorView 是顶层根视图，是一个 FrameLayout，内部包含了一个竖�
 
 **创建阶段**
 
-调用 `setContentView()` 时，PhoneWindow 先实例化 DecorView（这也是为什么 `requestFeature` 必须在它之前调用），LayoutInflater 通过 XML Pull 递归解析 XML 布局文件，创建出完整的 View 树，并添加到 DecorView 内部的 ContentView 中。
+调用 `setContentView()` 时，`PhoneWindow` 会先通过 `installDecor()` 实例化 `DecorView`（这也是 `requestFeature()` 必须在它之前调用的原因）。随后，`LayoutInflater` 使用 `XmlResourceParser` 以 Pull 方式递归解析 XML 布局，**对于原生组件通过硬编码映射直接 `new` 创建，对于自定义 View 则通过反射完成实例化**，最终构建出完整的 View 树并添加到 `DecorView` 内部的 `mContentParent` 中。
 
 **绘制阶段**
 

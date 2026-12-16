@@ -67,7 +67,7 @@ Gradle Transform API 和 ASM 是一对“**搬砖工与雕刻刀**”的组合�
 
 它的本质是一个 **Gradle Task**。你通过编写一个自定义的 Gradle 插件，在其中注册一个 `Transform`，Gradle 就会在 `Class → Dex` 这个精确时机，把所有参与构建的 `.class` 文件（包括你的代码、第三方库的 JAR/AAR）**传递给你**，让你有机会在打包成 Dex 之前对它们做点什么。
 
-所以，Transform API **只负责“递材料”**，它自己并不具备修改字节码的能力。你拿到材料后，用什么工具去改，它不管。这也回答了你的问题：**它们不是绑定使用的**。理论上，你完全可以在 Transform 的 `transform()` 方法里，**用 Javassist、ByteBuddy 等其他字节码工具来修改 class 文件**，ASM 只是其中最主流、最高效的选择之一。
+所以，Transform API **只负责“递材料”**，它自己并不具备修改字节码的能力。你拿到材料后，用什么工具去改，它不管。这也回答了你的问题：**它们不是绑定使用的**。理论上，你完全可以在 Transform 的 `transform()` 方法里，**用 Javassist、ByteBuddy 等其他字节码工具来修改 class 文件，ASM 只是其中最主流、最高效的选择之一**。
 
 > **一个重要的现状**：Transform API 从 AGP 7.0 开始被标记废弃，并在 **AGP 8.0 中被正式移除**。官方用新的 **Instrumentation API**（如 `AsmClassVisitorFactory`）来替代它，但核心思想一脉相承：都是在编译期提供一个修改字节码的入口。Lancet 等老框架基于旧的 Transform API，这也是它逐渐无人维护的原因之一。
 
@@ -294,7 +294,7 @@ if (bind != null) {
 
 **关键转折点**：APT 只认 **`@Retention(RetentionPolicy.SOURCE)`** 或 **`CLASS`** 的注解（即只在编译期有效的注解）。一旦代码编译成 APK，这些注解的“使命”就完成了，它们不会存在于运行时的内存中，因此**不会带来任何运行时性能开销**。
 
-## 2. 为什么官方库（Hilt, Room, Retrofit）都用注解
+## 2.为什么官方库（Hilt, Room, Retrofit）都用注解
 
 具体原因有三点，正是因为这三点，注解成了库作者的“杀手锏”：
 
@@ -314,7 +314,7 @@ if (bind != null) {
 
 写一个 Repository 需要实现增删改查？不用。只需要在 DAO 接口上加个 `@Insert`，APT 自动生成几十行的 `Room` 事务控制代码。这让你把精力集中在**业务“意图”上，而不是数据库“语法”上**。
 
-## 3. 深度理解：注解的“两种生命周期”
+## 3.深度理解：注解的“两种生命周期”
 
 要想彻底看懂为什么能解耦，必须分清注解的**保留策略（RetentionPolicy）**：
 
@@ -325,7 +325,7 @@ if (bind != null) {
 |**RUNTIME**  <br>（运行时级）|保留到 JVM 运行时，可通过**反射**读取。|**Retrofit**（动态代理）、**Gson/Jackson**（序列化）、**ButterKnife**（旧版）|最灵活，但**反射有性能开销**，且混淆时需特殊处理。|
 现在优秀的库（如 Hilt、Room）主要利用 **SOURCE 或 CLASS** 级别的注解 + **APT/KSP**，在**编译期**就把所有活儿干完了。这是它们“高效”且“解耦”的根本保障。
 
-## 如何写一个 APT 库
+## 4.如何写一个 APT 库
 
 **定义注解**（定义合同）：
 
