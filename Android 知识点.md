@@ -1602,9 +1602,9 @@ OkHttp 使用责任链模式来组织拦截器，使得每个拦截器都能有�
 
 ### LeakCanary 源码流程
 
-1. LeakCanary 监听 Activity 的 onDestroy 生命周期，把该对象创建一个弱引用，并关联到引用队列。
-2. 在 5 秒延时和手动触发 GC 后，如果该对象仍未出现在引用队列中，系统就认为它发生了泄漏。
-3. 当泄漏对象达到阈值，LeakCanary 会触发一次堆转储，计算出从 GC Roots 到泄漏对象的最短引用路径，生成一份详细的泄露报告。
+1. LeakCanary 监听 Activity/Fragment 的 onDestroy 生命周期，当组件销毁后，把该对象创建一个弱引用并关联到一个引用队列。
+2. 在 5 秒或手动触发 GC 后，如果该对象仍未出现在引用队列中，系统就认为它发生了泄漏。
+3. 当泄漏对象达到阈值，会触发一次堆转储并解析，计算出从 GC Roots 到泄漏对象的最短引用路径，生成一份详细的泄露报告。
 
 ## 性能优化(简约版)
 
@@ -1622,7 +1622,7 @@ OkHttp 使用责任链模式来组织拦截器，使得每个拦截器都能有�
 - 在 `onDestroyView` 中必须置空 `_binding`引用。
 - 使用 **LeakCanary** 线下监控，早发现早修复。
 
-2. 避免内存抖动和大图加载。
+2. 避免大图加载和内存抖动。
 
    2.1 图片优化(大头)
 
@@ -1631,7 +1631,7 @@ OkHttp 使用责任链模式来组织拦截器，使得每个拦截器都能有�
 - **使用更优的图片格式**：使用 `WebP` 格式。
 - **缓存管理**：合理设置 `LruCache` 大小。
 
-  2.2 严禁在**`onDraw` 或循环中创建大量对象**，避免内存抖动。
+  2.2 严禁在**onDraw 或循环中创建大量对象**，避免内存抖动。
 
 ### 布局 + 绘制
 
@@ -2616,7 +2616,7 @@ DeviceDefault 是一个特殊的主题类别，它的特点是：**在不同厂�
 
 ### Android 的内存有哪些分类，Java Heap 和 Native Heap 是什么区别
 
-Android 应用进程运行在 Linux 用户空间，其内存主要被划分为两个“世界”：**Java 世界（受管内存）** 和 **Native 世界（本地内存）**。
+Android 应用进程运行在 Linux 用户空间，其内存主要被划分为两类：**Java Heap** 和 **Native Heap**。
 
 1.核心分类对比
 
@@ -2647,27 +2647,31 @@ B. Native Heap (Native 堆内存)
 *   **管理方式**：**手动管理 (Manual)**。
     *   原则上需要开发者手动调用 `free` / `delete`。
     *   特例：对于 Bitmap 和 DirectBuffer，Android 使用了 `NativeAllocationRegistry` 机制，使得 Java 对象被 GC 时，能辅助触发 Native 内存的回收，但机制较为复杂，不如纯 Java 回收及时。
-*   **内存上限**：**无特定阈值，受物理环境限制**。
+*   **内存上限**：**无特定阈值，受系统总物理内存限制**。
     *   **64位进程**：几乎只受限于设备的总物理内存（RAM + Swap/zRAM）。
     *   **32位进程**：受限于虚拟地址空间（通常只有 3GB - 4GB），这是老旧设备上 Native OOM 的主要原因。
 *   **OOM 表现**：通常导致进程直接被系统信号杀死（Signal 6 SIGABRT 或 Signal 11 SIGSEGV），Logcat 中可能看不到明显的 Java 堆栈信息，排查难度大。
 ---
+
 2.对比总结表
 
-| 特性 | Java Heap (Java 堆) | Native Heap (Native 堆) |
-| :--- | :--- | :--- |
-| **主要使用者** | Java / Kotlin 业务代码 | C/C++ 底层库, 图形引擎, 系统框架 |
-| **分配方式** | `new` 关键字 | `malloc()`, `calloc()`, `new`, `mmap` |
-| **回收机制** | **GC 自动回收** (会触发 STW 暂停) | **手动释放** 或 依赖底层引用机制 |
-| **内存瓶颈** | **虚拟机设定的阈值** (如 256MB) | **物理内存总量** 或 **虚拟地址空间** (32位) |
-| **崩溃形式** | `java.lang.OutOfMemoryError` (可捕获) | Native Crash / System Kill (难以捕获) |
-| **Bitmap 存储** | Android 8.0 之前 | **Android 8.0 及之后** (主要占用源) |
+| 特性            | Java Heap (Java 堆)                 | Native Heap (Native 堆)                |
+| :------------ | :--------------------------------- | :------------------------------------ |
+| **主要使用者**     | Java / Kotlin 业务代码                 | C/C++ 底层库, 图形引擎, 系统框架                 |
+| **分配方式**      | `new` 关键字                          | `malloc()`, `calloc()`, `new`, `mmap` |
+| **回收机制**      | **GC 自动回收** (会触发 STW 暂停)           | **手动释放** 或 依赖底层引用机制                   |
+| **内存瓶颈**      | **虚拟机设定的阈值** (如 256MB)             | **物理内存总量** 或 **虚拟地址空间** (32位)         |
+| **崩溃形式**      | `java.lang.OutOfMemoryError` (可捕获) | Native Crash / System Kill (难以捕获)     |
+| **Bitmap 存储** | Android 8.0 之前                     | **Android 8.0 及之后** (主要占用源)           |
+
+---
+
 3.其他关键内存区域
 
-除了堆内存，`dumpsys meminfo` 还会显示以下重要分类：
+除了堆内存，dumpsys meminfo 还会显示以下重要分类：
 
 1.  **Code (代码区)**
-    *   **内容**：映射到内存中的 `.dex` (Dalvik Executable)、`.so` (Native Library)、`.jar`、`.apk` 资源文件。
+    *   **内容**：映射到内存中的 `.dex` 、`.so`、`.jar` 等可执行文件。
     *   **特点**：通常是只读的。如果应用引用了大量庞大的第三方 SDK，这部分内存会显著增加。
 
 2.  **Stack (栈内存)**
@@ -2675,16 +2679,14 @@ B. Native Heap (Native 堆内存)
     *   **特点**：每个线程有独立的栈空间（通常默认为 1MB 左右）。
     *   **异常**：递归过深或死循环会导致 `java.lang.StackOverflowError`。
 
-3.  **Graphics / GL / EGL (图形显存)**
-    *   **内容**：GPU 渲染所需的纹理（Textures）、顶点数据（Vertex Buffers）、显示列表。
-    *   **重要性**：游戏、地图、相机应用的大户。这部分内存通常不计入 Java Heap，但在某些设备上会计入 Native Heap 或单独列为 `Gfx dev`。
-    *   **风险**：如果显存泄漏，会导致花屏、黑屏或系统界面卡死。
-4.  **System / Private Other**
-    *   系统为了管理该进程而分配的额外内存（如页表 PageTables）。
+3.  **Graphics (图形内存)**
+    *   **内容**：用于渲染 UI 的内存（如 OpenGL 纹理、SurfaceFlinger 缓冲区）。
+    *   **重要性**：游戏、地图、相机应用的大户。部分由 GPU 管理，部分计入 Native 堆。
+    *   **风险**：如果泄漏，会导致花屏、黑屏或系统界面卡死。
 
-### Graphics / GL Memory (显存/图形内存) 属于 Native Heap (Native 堆) 吗？
+### Graphics (图形内存) 属于 Native Heap (Native 堆) 吗？
 
-在 Android 的内存管理视角下，**Graphics / GL Memory 通常不属于 Native Heap**。它们是两个独立统计的内存类别，尽管在物理硬件上(特别是手机上)它们都消耗着同一个系统 RAM。
+在 Android 的内存管理视角下，**Graphics 通常不属于 Native Heap**。它们是两个独立统计的内存类别，尽管在物理硬件上(特别是手机上)它们都消耗着同一个系统 RAM。
 
  **物理硬件：Unified Memory Architecture (UMA)**
 
@@ -2694,14 +2696,15 @@ B. Native Heap (Native 堆内存)
 *   **手机架构 (SoC):** 采用 **统一内存架构 (UMA)**。CPU 和 GPU **共享** 同一块物理 RAM。
 
 **这意味着：**
+
 Native Heap 用多了，留给 Graphics 的就少了；反之亦然。它们在同一个池子里抢水喝。
 
 **3.总结对比表**
 
-| 特性                      | Native Heap                 | Graphics / GL Memory                       |
+| 特性                      | Native Heap                 | Graphics                                   |
 | :---------------------- | :-------------------------- | :----------------------------------------- |
 | **主要内容**                | C++ 对象, Bitmap (8.0+), 逻辑数据 | OpenGL 纹理, Mesh, Render Targets            |
-| **分配器**                 | `malloc` / `new`            | GPU Driver (`kgsl`, `mali` 等)              |
+| **分配器**                 | `malloc` / `new`            | GPU Driver                                 |
 | **系统调用**                | `brk` 或 `mmap` (匿名映射)       | `ioctl` -> `mmap` (设备文件映射 / ION / DMA-BUF) |
 | **Android Profiler 分类** | **Native**                  | **Graphics**                               |
 
