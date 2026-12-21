@@ -3296,7 +3296,9 @@ public class MyRunnable implements Runnable {
 - 对象锁 & 实例方法
 
   同一个实例的多个 synchronized 方法互斥。
+  
   不同实例之间不互斥。
+  
   非 synchronized 方法不需要锁，任何时候都可以访问。
 
 修饰方法时存在缺陷：若修饰 1 个大的方法，将会大大影响效率。使用 `Synchronized`关键字声明代码块，灵活性高，可针对任意代码块 & 任意指定上锁的对象。
@@ -3817,7 +3819,7 @@ Kotlin 内置的三种属性委托
 
 所有协程都必须通过一个 Scope 来启动。
 
-核心作用是**管理协程的生命周期**，用于定义协程的运行边界（即协程能在什么范围内启动、运行和销毁）。
+核心作用是**管理协程的生命周期**，用于定义协程的运行范围（即协程能在什么范围内启动、运行和销毁）。
 
 启动协程会创建一个新的 **Job**，这个新 Job 会成为父 Job 的**子项**。正是这种父子关系，构成了结构化并发的基础：取消父协程/Scope，会递归地取消所有子协程。
 
@@ -3845,7 +3847,7 @@ fun loadData() {
 
 ### CoroutineContext-协程上下文
 
-本质是一组键值对(Element)的集合，用于存储协程运行所需的所有配置信息。集合里的每一个元素都是一个 `Element`，最重要的几个 `Element` 包括:
+本质是**一组键值对(Element)的集合**，用于存储协程运行所需的所有配置信息。集合里的每一个元素都是一个 `Element`，最重要的几个 `Element` 包括:
 
 - **Job**: 控制协程的生命周期。
     
@@ -3863,7 +3865,7 @@ CoroutineScope 本质是对 CoroutineContext 的“包装”，它的核心字�
 
 ### Job-任务句柄
 
-是协程的“任务句柄”。启动一个协程，会返回一个 Job 对象，通过它可以跟踪协程状态、控制协程生命周期。
+是协程的“任务句柄”。启动一个协程，会返回一个 Job 对象，通过它可以**跟踪协程状态、控制协程生命周期**。
 
 - 取消协程(`job.cancel()`)。协作式取消，需协程内部配合。
     
@@ -4250,7 +4252,7 @@ Kotlin Flow 是一种**基于协程的响应式数据流**方案，用于**异�
 
 ### 创建
 
-1.**flow{ ... }**：最灵活的构建器，用于自定义发射逻辑（支持复杂操作，如网络请求、循环发射），内部可调用挂起函数（如 delay、网络请求）。
+1.**flow{ ... }**：最灵活的构建器，用于**自定义发射逻辑**（支持复杂操作，如网络请求、循环发射），内部可调用挂起函数（如 delay、网络请求）。
 
 适用场景：需要动态生成数据（如从数据库分页加载、定时发射数据）。
 
@@ -4265,7 +4267,7 @@ val timerFlow = flow {
 }
 ```
 
-2.**flowOf(vararg elements)**：用于发射已知的固定数据序列（不可变）。
+2.**flowOf(vararg elements)**：**用于发射已知的固定数据序列（不可变）**。
 
 适用场景：测试、模拟数据，或发射少量静态数据。  
 
@@ -4273,7 +4275,7 @@ val timerFlow = flow {
 
 val stringFlow = flowOf("A", "B", "C") // 直接发射三个字符串。
 
-3.**asFlow()**：扩展函数，将其他类型（如 List、Sequence、Channel）转换为 Flow。  
+3.**asFlow()**：扩展函数，**将其他类型（如 List、Sequence、Channel）转换为 Flow**。  
 
 适用场景：将现有数据结构（如列表）转换为数据流，复用 Flow 操作符。 
 
@@ -4326,6 +4328,82 @@ Flow 是“可终止的数据流”。
 
 构造 Flow 对象（写 `flow { }`、调用 `map` 等）不需要协程，因为这些操作只是保存 lambda、构造对象，不会执行任何 suspend 逻辑。真正执行 Flow 内部代码（`emit`、`transform`）是在 `collect` 时，而 `collect` 是 suspend 函数，必须在协程中调用，所以 `emit` 和 `transform` 自然也就在协程中执行了。
 
+## Flow 操作符
+
+### 转换类操作符
+
+转换类操作符用于**将上游数据加工为新数据**。
+
+| 操作符            | 一句话                         | 输入 → 输出                              |
+| -------------- | --------------------------- | ------------------------------------ |
+| `map`          | **1 个值 → 1 个值**，做同步变换       | `Flow<A>` → `Flow<B>`                |
+| `transform`    | **1 个值 → N 个值**，可 emit 任意次  | `Flow<A>` → `Flow<B>`（N 不固定）         |
+| `flatMapMerge` | **1 个值 → 1 个新 Flow**，并发展开合并 | `Flow<A>` → `Flow<B>`（A 映射为 Flow<B>） |
+
+**核心区别就一点**：**每个上游值，产出了几个下游值？**
+
+`map`：**固定 1 个**
+`transform`：**0 到 N 个，你随意**
+`flatMapMerge`：**展开成一个新的 Flow，并发收集**
+
+1.map(transform: (T) -> R)：最简单的转换，**一对一映射（一个输入对应一个输出）**。  
+
+2.transform(block: suspend TransformScope<>.(T) -> Unit)：最灵活的转换，支持多值发射、空发射或改变类型（**一个输入可对应 0~N 个输出(通过 emit 发射多次)**）。  
+
+3.flatMapConcat/flatMapMerge/flatMapLatest：**将上游数据转换为子 Flow，并合并子 Flow 的数据（一对多映射，输入→子Flow→合并结果）**，三者的区别在于子 Flow 的执行顺序：  
+
+flatMapConcat：串行执行子 Flow（前一个子 Flow 完成后再执行下一个）。  
+
+flatMapMerge：并行执行子 Flow（同时启动多个子 Flow，数据按发射顺序合并）。  
+
+flatMapLatest：只保留最新的子 Flow（新子 Flow 启动时，取消前一个未完成的子 Flow）。  
+
+### 过滤类操作符
+
+过滤类操作符用于**筛选上游数据**，只保留符合条件的数据。
+
+1.filter(predicate: (T) -> Boolean)：保留满足条件（返回 true）的数据。
+
+2.take(count: Int)：只保留前 count 个数据，接收完后自动终止 Flow。
+
+3.distinctUntilChanged()：过滤**连续重复**的数据（只保留与前一个不同的数据），适用于状态监听，避免重复刷新。
+
+### 末端操作符
+
+末端操作符是触发 Flow 执行的“开关”，Flow 是惰性的，只有调用末端操作符后，上游发射和中间操作才会实际执行，**末端操作符都是挂起函数，必须在协程中调用**。
+
+1.collect(action: suspend (T) -> Unit)：最基础的末端操作符，持续收集所有数据。
+
+2.toList()：将所有数据收集到一个列表中，Flow 终止后返回列表。
+
+3.first()：获取第一个数据，拿到后立即终止 Flow（忽略后续数据）。
+
+4.single()：要求 Flow 只发射一个数据，否则抛出异常（确保数据唯一性）。
+
+5.count()：统计数据总数，Flow 终止后返回数量。
+
+### 三者关联
+
+![[Flow 3 步流程.png]]
+
+## 如何为 Flow 配置线程，与 withContext 有什么区别
+
+核心通过 **flowOn 操作符控制上游线程**，配合**收集所在协程的上下文控制下游线程**。
+
+flowOn 的作用：指定“当前操作符之前的上游代码”运行的线程（包括发射逻辑和之前的操作符），不影响下游代码的线程。若有多个 flowOn，最后一个 flowOn 决定上游最终线程。
+
+**与 withContext 的区别：**  
+
+flowOn 影响的是“上游整个链条”的线程（从发射源到当前操作符之前的所有逻辑）。
+
+withContext 仅影响“其代码块内部”的线程，不改变上下游的线程。
+
+**Flow 的线程模型设计遵循“生产者-消费者分离”原则**：  
+
+上游（生产者）负责产生数据，可能涉及 IO 操作（如网络请求、数据库读取），需要在后台线程执行，由 flowOn 统一指定。
+
+下游（消费者）负责处理数据（如更新 UI），通常需要在主线程执行，由收集所在的协程上下文（如 lifecycleScope 默认主线程）决定。
+
 ## 协程不是已经能处理异步了吗，为什么还要 Flow？
 
 ### 基础概念
@@ -4371,10 +4449,17 @@ Flow 是“可终止的数据流”。
 
 ## Flow 冷流的特点是什么？与热流的区别？
 
-冷流的核心特点可概括为“按需工作，一对一绑定”。**不收集则不发射，每个收集者都会触发上游重新执行发射逻辑（即多个收集者对应多个独立的上游实例），彼此数据不共享**。
+1.冷流的核心特点可概括为“按需工作，一对一绑定”。
 
-热流是指“独立于收集者工作，数据可被多收集者共享”的数据流，其核心特点与冷流完全相反。
-**无论是否有收集者都会发射，所有收集者共享同一个上游实例，接收的数据是相同的**（除非配置了重放策略）。
+不收集则不发射：冷流的上游只有在被下游收集时才会启动工作，没有收集者时，上游不会执行任何发射逻辑。  
+
+收集者独立：每个收集者都会触发上游重新执行发射逻辑（即多个收集者会对应多个独立的上游实例），彼此数据不共享。
+
+2.热流是指“独立于收集者工作，数据可被多收集者共享”的数据流。
+
+发射不依赖收集：热流的上游会主动发射数据，无论是否有收集者（启动后持续工作）。  
+
+多收集者共享数据：所有收集者共享同一个上游实例，接收的数据是相同的（除非配置了重放策略）。
 
 ![[冷流 VS 热流.png]]
 
@@ -4382,21 +4467,29 @@ Flow 是“可终止的数据流”。
 
 **StateFlow 和 SharedFlow 是官方提供的热流实现。**
 
-1.**StateFlow 是专为“状态管理”设计的热流**。核心特点如下：
+![[StateFlow VS SharedFlow.png]]
+
+1.**StateFlow 是专为“状态管理”设计的热流，持有当前状态的可观察容器**。不适合发送一次性事件（如弹窗、导航），因为其“粘性发射”会导致**新页面重建时重复接收旧事件**。
+
+核心特点如下：
 
 **持有最新状态**：始终存储一个“当前值”，新收集者会立即收到这个最新值（粘性发射）。  
 
 **自动去重**：若新发射的值与当前值相同（equals 判断），则不会通知收集者（避免无效刷新）。  
 
-**多收集者共享**：所有收集者共享同一状态，状态更新时同时收到通知。
+**多收集者状态共享**：所有收集者共享同一状态，状态更新时同时收到通知。
 
-2.**SharedFlow 是更灵活的热流，适用于“事件分发”（如弹窗、导航事件）**。核心特性如下：
+2.**SharedFlow 是更灵活的热流，适用于事件分发场景**。
 
-**无默认值**：不持有状态，只负责转发数据。  
+一次性事件的核心要求是“只被消费一次”，且“新收集者不应收到旧事件”。
+
+核心特性如下：
+
+**无默认值**：不持有状态，**只负责转发数据**。  
 
 **可配置重放策略**：通过 replay 参数设置对新收集者重放的历史数据量（默认 0，即不重放）。  
 
-**缓冲区与溢出策略**：通过 buffer 和 onBufferOverflow 控制数据积压时的处理逻辑（如丢弃旧数据/新数据）。
+**缓冲区与溢出策略**：通过 bufferCapacity 和 onBufferOverflow 控制数据积压时的处理逻辑（如丢弃旧数据/新数据）。
 
 ```kotlin
 // 创建 SharedFlow
@@ -4413,73 +4506,45 @@ extraBufferCapacity: Int：缓冲区大小（默认 0），用于暂存未被收
 
 onBufferOverflow：缓冲区满时的处理策略（默认 SUSPEND）。
 
-## Flow 操作符
+## 冷流和热流如何切换
 
-### 转换类操作符
+**1. `shareIn`：转为 `SharedFlow` (通用广播)**
 
-转换类操作符用于**将上游数据加工为新数据**。
+`shareIn` 将冷流转换为一个 `SharedFlow`。它**不需要初始值**，你可以通过 `replay` 参数控制向新订阅者重放多少个历史数据。适合**事件流**或**不需要初始状态**的共享数据。
 
-|操作符|一句话|输入 → 输出|
-|---|---|---|
-|`map`|**1 个值 → 1 个值**，做同步变换|`Flow<A>` → `Flow<B>`|
-|`transform`|**1 个值 → N 个值**，可 emit 任意次|`Flow<A>` → `Flow<B>`（N 不固定）|
-|`flatMapMerge`|**1 个值 → 1 个新 Flow**，并发展开合并|`Flow<A>` → `Flow<B>`（A 映射为 Flow<B>）|
+```kotlin
+val sharedFlow: SharedFlow<Location> = locationSource
+    .shareIn(
+        scope = viewModelScope, // 热流依赖的协程作用域
+        started = SharingStarted.WhileSubscribed(5_000), // 启动/停止策略
+        replay = 1 // 向新订阅者重放最近 1 个值
+    )
+```
 
-**核心区别就一点**：**每个上游值，产出了几个下游值？**
+**2. `stateIn`：转为 `StateFlow` (状态持有)**
 
-- `map`：**固定 1 个**
-    
-- `transform`：**0 到 N 个，你随意**
-    
-- `flatMapMerge`：**展开成一个新的 Flow，并发收集**
+`stateIn` 将冷流转换为 `StateFlow`。它**必须提供一个 `initialValue`**，并且会自动向新订阅者重放**最新的状态值**，同时对相同的值进行去重。这是 **UI 状态管理**的标准做法。
 
-1.map(transform: (T) -> R)：最简单的转换，**一对一映射（一个输入对应一个输出）**。  
+```kotlin
+val uiState: StateFlow<UiState> = repository.userFlow
+    .map { user -> UiState.Success(user) }
+    .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = UiState.Loading // 必需：初始状态
+    )
+```
 
-2.transform(block: suspend TransformScope<>.(T) -> Unit)：最灵活的转换，支持多值发射、空发射或改变类型（**一个输入可对应 0~N 个输出**）。  
+`started` 参数决定了热流的上游生产者**何时启动、何时停止**，对性能和资源管理至关重要。
 
-3.flatMapConcat/flatMapMerge/flatMapLatest：**将上游数据转换为子 Flow，并合并子 Flow 的数据**，三者的区别在于子 Flow 的执行顺序：  
+| 策略                    | 行为                        | 适用场景                           |
+| --------------------- | ------------------------- | ------------------------------ |
+| **`Eagerly`**         | 立即启动，不管有无订阅者              | 需要立即开始预热、且数据必须始终可用的场景          |
+| **`Lazily`**          | 第一个订阅者出现时启动，之后**永不停止**    | 数据需要长期缓存，但可以容忍延迟初始化的场景         |
+| **`WhileSubscribed`** | 有订阅者时启动，**无订阅者时停止**（可设超时） | **最推荐用于 UI 状态**，能在界面不可见时自动释放资源 |
+`WhileSubscribed(5_000)` 是 Android 开发中的常用配置：当界面停止收集后，上游会**延迟 5 秒**再停止，以应对屏幕旋转等短暂的配置变更，避免不必要的重建。
 
-flatMapConcat：串行执行子 Flow（前一个子 Flow 完成后再执行下一个）。  
-
-flatMapMerge：并行执行子 Flow（同时启动多个子 Flow，数据按发射顺序合并）。  
-
-flatMapLatest：只保留最新的子 Flow（新子 Flow 启动时，取消前一个未完成的子 Flow）。  
-
-### 过滤类操作符
-
-过滤类操作符用于**筛选上游数据**，只保留符合条件的数据。
-
-1.filter(predicate: (T) -> Boolean)：保留满足条件（返回 true）的数据。
-
-2.take(count: Int)：只保留前 count 个数据，接收完后自动终止 Flow。
-
-3.distinctUntilChanged()：过滤**连续重复**的数据（只保留与前一个不同的数据）。
-
-### 末端操作符
-
-末端操作符是触发 Flow 执行的“开关”，Flow 是惰性的，只有调用末端操作符后，上游发射和中间操作才会实际执行，**末端操作符都是挂起函数，必须在协程中调用**。
-
-1.collect(action: suspend (T) -> Unit)：最基础的末端操作符，持续收集所有数据。
-
-2.toList()：将所有数据收集到一个列表中，Flow 终止后返回列表。
-
-3.first()：获取第一个数据，拿到后立即终止 Flow（忽略后续数据）。
-
-4.single()：要求 Flow 只发射一个数据，否则抛出异常（确保数据唯一性）。
-
-5.count()：统计数据总数，Flow 终止后返回数量。
-
-## 如何为 Flow 配置线程，与 withContext 有什么区别
-
-核心通过 flowOn 操作符控制上游线程，配合收集所在协程的上下文控制下游线程。
-
-flowOn 的作用：指定“当前操作符之前的上游代码”运行的线程（包括发射逻辑和之前的操作符），不影响下游代码的线程。若有多个 flowOn，最后一个 flowOn 决定上游最终线程。
-
-**与 withContext 的区别：**  
-
-flowOn 影响的是“上游整个链条”的线程（从发射源到当前操作符之前的所有逻辑）。
-
-withContext 仅影响“其代码块内部”的线程，不改变上下游的线程。
+**不要**在函数内部每次都创建一个新的热流实例。`shareIn`/`stateIn` 应该**作为属性声明并复用**，否则每次调用都会创建一个新的共享流。
 
 ## 什么是背压？Flow 如何处理背压？不同策略区别是什么？
 
@@ -4513,17 +4578,17 @@ withContext 仅影响“其代码块内部”的线程，不改变上下游的�
 
 ## 收集 Flow 如何避免内存泄漏
 
-Android 推荐用 lifecycleScope + repeatOnLifecycle 绑定生命周期。
+Android 推荐用 **lifecycleScope + repeatOnLifecycle** 绑定生命周期。
 
-repeatOnLifecycle 的优势：当生命周期状态低于指定阈值（如 STARTED）时，会完全取消收集（上游停止发射），状态恢复时，重新启动收集，真正做到“按需工作”。
+repeatOnLifecycle 的优势：当生命周期状态低于指定阈值（如 STARTED）时，会完全取消收集（上游停止发射），状态恢复时，重新启动收集。
 
 ```kotlin
 // Activity/Fragment 中收集 Flow
 lifecycleScope.launch {
-    // 当生命周期处于 STARTED及 以上时才收集，否则取消
+    // 当生命周期处于 STARTED 及 以上时才收集，否则取消
     repeatOnLifecycle(Lifecycle.State.STARTED) {
         viewModel.uiState.collect { state ->
-            // 更新UI（只在页面可见时执行）
+            // 更新 UI（只在页面可见时执行）
         }
     }
 }
@@ -4533,7 +4598,50 @@ lifecycleScope.launch {
 
 自定义 Flow 通过 flow 构建器实现，核心是在 flow { ... } 块中用 emit 发射数据，适合封装复杂数据流（如结合回调、监听系统服务）。
 
+```kotlin
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+
+// 1. 系统网络回调（传统回调方式）
+val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+// 2. 转换为 Flow
+fun getNetworkStateFlow(): Flow<Boolean> = callbackFlow {
+    // 发射初始状态
+    trySend(isNetworkAvailable())
+
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            trySend(true)
+        }
+
+        override fun onLost(network: Network) {
+            trySend(false)
+        }
+    }
+
+    connectivityManager.registerDefaultNetworkCallback(callback)
+
+    // Flow 取消时注销回调（避免内存泄漏）
+    awaitClose {
+        connectivityManager.unregisterNetworkCallback(callback)
+    }
+}
+
+// 3. 使用自定义 Flow
+lifecycleScope.launch {
+    getNetworkStateFlow().collect { isConnected ->
+        println("网络状态：${if (isConnected) "可用" else "不可用"}")
+    }
+}
+```
+
 关键：用 awaitClose 在 Flow 取消时释放资源（如注销监听、关闭连接），确保自定义 Flow 的安全性。
+
+## Channel
+
+Channel 是 Kotlin 协程生态中用于**协程间异步通信**的核心工具，本质是“带协程挂起特性的队列”，支持在不同协程之间安全传递多值数据，且发送/接收操作均为挂起函数。
+
 
 # 网络
 
@@ -4942,7 +5050,7 @@ WebView 是 Android 内置的网页渲染引擎，对外加载资源、发起网
 
 ## FlexBox 是什么跨端方式，为什么可以不依赖 JS 引擎？
 
-Flexbox 是一个跨平台的动态布局框架。可以做到一次布局，多端使用。 相比 RN、Weex 等框架，MTFlexbox 实现更轻量，运行更稳定，加载渲染速度更快。
+Flexbox 是一个跨平台的动态布局框架。可以做到一次布局，多端使用，相比 RN、Weex 等框架，MTFlexbox 实现更轻量，运行更稳定，加载渲染速度更快。
 
 MTFlexbox 不对 JS 引擎产生依赖，布局的解析、创建和渲染均基于双端的 Native API ，在性能以及稳定性上有天然的优势。
 
