@@ -3240,7 +3240,7 @@ public class MyRunnable implements Runnable {
 
 ThreadPoolExecutor 类 = 线程池的真正实现类，开发者可根据不同需求配置核心参数，从而实现自定义线程池。
 
-**线程池的核心线程数如何设置？**
+**常驻线程池的核心线程数如何设置？**
 
 - **CPU 密集型任务**：核心线程数 = CPU 核心数 + 1。
 - **IO 密集型任务**：核心线程数 = CPU 核心数 × 2。
@@ -3280,7 +3280,7 @@ public class MyRunnable implements Runnable {
 3. 当任务队列已满时，如果线程池中的线程数 < 最大线程数，会创建一个非核心线程处理任务。
 4. 若最大线程数也满了，则该任务无法执行，执行对应拒绝策略。
 
-根据参数的不同配置，Java 中最常见的线程池有 4 类：
+根据参数的不同配置，Java 中最常见的线程池有 4 类(工厂方法)：
 
 - 定长线程池（`FixedThreadPool`）
 - 定时线程池（`ScheduledThreadPool` ）
@@ -3288,6 +3288,8 @@ public class MyRunnable implements Runnable {
 - 单线程化线程池（`SingleThreadExecutor`）
 
 ![[默认线程池区别.png]]
+
+不允许使用 `Executors` 创建线程池，原因就是无界队列和无限线程。
 
 ### 实现线程同步的方式有哪些
 

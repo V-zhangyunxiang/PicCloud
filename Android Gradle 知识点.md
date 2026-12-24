@@ -1,4 +1,3 @@
-
 # 什么是 Gradle
 
 **Gradle 是一个基于 JVM 的现代化自动化构建工具**，它解决了传统构建工具（如 Ant、Maven）在灵活性、性能和可维护性上的痛点，并凭借其强大的特点，成为了 Android 开发的官方构建系统。
@@ -1006,39 +1005,105 @@ tasks.register("heavyTask") {
 
 ## 什么是 Gradle 插件
 
-Gradle 插件是一个**可复用的构建逻辑单元**。它本质上是一段代码，被打包成 JAR 文件，可以被不同的 Gradle 项目引入和使用。插件通过将通用的构建逻辑（如编译、打包、代码检查）封装起来，让构建脚本（`build.gradle`）变得更简洁、更可维护。
+Gradle 插件是一个**可复用的构建逻辑单元**。不依赖 Gradle 官方或第三方插件，基于 Gradle 核心 API（Groovy/Kotlin DSL）封装的、可复用的构建逻辑组件，它的本质是实现了 Gradle Plugin 接口（org.gradle.api.Plugin）的代码集合，最终嵌入到 Gradle 构建生命周期中，参与项目的构建流程。
 
-## 为什么需要 Gradle 插件？它的核心作用是什么？
-
-插件主要解决了代码复用和标准化的问题。
+## Gradle 插件的核心作用是什么
 
 它的核心作用包括：
 
-- **复用构建逻辑**：避免在每个项目中重复编写相同的任务配置。
+- **复用构建逻辑**：将项目中重复的构建代码（如打包配置、资源处理、依赖管理等）封装为插件，可在单个项目的多模块间或多个项目间复用，避免重复编码。
     
-- **引入约定**：提供“约定优于配置”的能力。例如，Android Gradle 插件（AGP）引入了标准的 Android 项目结构（`src/main/java`， `src/main/res`），开发者无需手动配置。
+- **统一构建规范**：通过插件强制统一团队内所有项目的构建配置（如编译版本、签名规则、代码检查标准等），避免人工配置不一致导致的构建问题。
     
-- **扩展 Gradle 模型**：为 `Project` 对象添加新的功能（如创建新的 Task）和新的配置 DSL（如 `android {}` 块）。
+- **定制化构建流程**：扩展 Gradle 原生功能，实现个性化构建需求（如多渠道打包、编译期埋点、构建产物优化等），满足业务特殊场景。
 
 ## Gradle 插件有哪几种类型
 
 主要有两种类型：**脚本插件** 和 **二进制插件**。AGP 就属于二进制插件，封装了 Android 构建的所有逻辑。
 
-1. **脚本插件（Script Plugin）**
-    
-    - **定义**：直接写在 `build.gradle` 文件中的一段构建逻辑。或者是一个独立的 `.gradle` 文件，可以在主脚本中通过 `apply from: 'other.gradle'` 引入。
-        
-    - **作用**：快速、轻量，适合在同一个项目内抽取重复的配置片段。
-        
-    - **缺点**：无法跨项目复用，维护成本高。
-        
-2. **二进制插件（Binary Plugin）**
-    
-    - **定义**：实现了 `Plugin<Project>` 接口的类，被打包成 Jar 文件，用 Java/Kotlin 编写，可实现复杂逻辑，在 `buildSrc` 目录中或发布到 Maven 仓库。
-        
-    - **作用**：这是官方推荐的**最佳实践**。它易于测试、版本管理，并且可以被多个项目安全地共享和使用。
+1、**脚本插件（Script Plugin）**
 
-## 自定义 Gradle 插件
+纯 Gradle 脚本文件(.gradle/.gradle.kts)，无需实现 Plugin 接口，直接在 `build.gradle` 或独立的 `.gradle` 文件中编写脚本代码(使用处通过 `apply from: ' xx.gradle'` 引入)，适用于单个项目内的简单逻辑复用。
+
+2、**二进制插件（Binary Plugin）**
+
+必须实现 `Plugin<Project>` 接口，以编译后的字节码文件或 JAR 包存在，基于 Groovy 或 Kotlin 进行面向对象开发，适用于复杂逻辑和跨项目复用，是官方推荐的最佳实践。
+
+![[Pasted image 20261222145918.png]]
+
+## Gradle 自定义插件和 AGP 的关系是什么
+
+Android Gradle Plugin(AGP) 是 Google 官方基于 Gradle 核心 API 开发的二进制插件，专门用于适配 Android 项目的构建流程（编译 Kotlin/Java 代码、打包资源、生成 APK/AAB、签名等），是 Android 项目构建的基础。
+
+**Gradle 核心**：提供插件化架构、**核心 API**（Project、Task、Extension 等），是所有插件的基础运行环境。
+
+**AGP**：基于 Gradle 核心 API 开发，封装了 Android 项目特有的构建逻辑，是 Android 项目构建的“标准插件”。
+
+**自定义插件**：基于 Gradle 核心 API + AGP 提供的扩展 API 开发，是对 AGP 功能的补充和定制，满足个性化业务需求。
+
+如果自定义插件的功能与 Android 项目强相关，则必须在插件中引入 AGP 的依赖，通过 AGP 暴露的 API 获取 Android 项目的构建上下文。AGP 为 Android 项目定义了清晰的构建生命周期，并提供了对应的核心 Task，要实现功能，必须将自身的 Task 嵌入到 AGP 的构建生命周期中，通过“依赖关系”控制执行时机。
+
+>例如：通过 AGP 的 ApplicationExtension 获取 Android 项目的 compileSdk、minSdk 配置。
+  例如：通过 AGP 的 ApplicationVariants 获取项目的构建变体（如 debug、release、flavor 组合）。
+  例如：通过 AGP 的 Task 设置自定义 Task 的执行时机。
+
+若自定义插件是通用型插件（与 Android 无关，如文件拷贝、命令行执行），则无需依赖 AGP，仅依赖 Gradle 核心 API 即可。
+
+## Gradle 核心 API 是什么，与自定义插件的关联
+
+**Project、Task、Extension 是 Gradle 核心 API 的三大基石**，自定义插件的所有功能实现，本质上都是围绕这三个 API 展开的，三者各司其职、相互联动，构成了插件开发的核心骨架。
+
+### Project
+
+自定义插件的核心入口，自定义二进制插件必须实现Plugin\<T>接口（通常 T 为 Project），插件的apply() 方法会传入 Project 实例，这是**插件获取项目上下文的唯一入口**。
+
+```kotlin
+class MyCustomPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        // 所有插件逻辑都基于这个 project 实例展开
+    }
+}
+```
+
+通过 Project 可获取项目名称、项目路径、构建目录（build/）、源码目录、依赖仓库配置等核心信息。
+
+通过 Project 的 API 创建 Task、Extension、Configuration（依赖配置）等组件。
+
+通过 Project 为目标 Android 项目添加依赖。
+
+通过 Project 可监听 Gradle 构建的初始化、配置、执行阶段，实现插件逻辑的时机控制。
+
+### Task
+
+Gradle 构建的最小执行单元，**自定义插件的核心业务逻辑最终都要封装在 Task 中**。
+
+插件可通过继承 DefaultTask，并使用 @TaskAction 注解标记执行方法，实现自定义业务逻辑。
+
+插件可通过 Task 的 dependsOn()、mustRunAfter() 等 API，设置自定义 Task 与 Gradle 内置 Task（或其他自定义 Task）的依赖关系，从而嵌入到 Android 构建流程中。
+
+Task 提供了输入（@Input）、输出（@OutputFile/@OutputDirectory）注解，插件可通过这些注解实现增量构建，提升构建性能。
+
+### Extension
+
+Gradle 提供的配置扩展机制，用于让用户在 build.gradle 中对自定义插件进行参数配置。
+
+可通过 Extension 定义可配置的属性，无需修改插件源码，即可灵活适配自身项目需求。
+
+### 三者联动
+
+在自定义插件中，Project、Task、Extension 三者形成闭环联动。
+
+1、插件通过 Project 实例创建 Extension（暴露配置）和 Task（承载功能）。
+
+2、用户在 build.gradle 中通过 Extension 配置参数。
+
+3、插件的 Task 在执行前，通过 Project 获取 Extension 的配置参数。
+
+4、Task 根据配置参数执行具体业务逻辑，并通过 Project 获取项目信息、操作项目资源。
+
+5、插件通过 Project 设置 Task 的依赖关系，控制 Task 执行时机。
+
+## 自定义 Gradle 二进制插件
 
 **第一步：实现 `Plugin<Project>` 接口**
 
@@ -1046,7 +1111,7 @@ Gradle 插件是一个**可复用的构建逻辑单元**。它本质上是一段
 
 - **具体路径**：
     
-    - 如果是在 `buildSrc` 中：`buildSrc/src/main/kotlin/com/example/MyCustomPlugin.kt` （或 groovy/java）
+    - 如果是在 `buildSrc` 中：`buildSrc/src/main/kotlin/com/example/MyCustomPlugin.kt` （或 src/main/groovy）
         
     - 如果是在独立插件模块（如 `build-logic`）：`build-logic/plugin/src/main/kotlin/com/example/MyCustomPlugin.kt`
         
@@ -1223,7 +1288,7 @@ apply(plugin = "com.example.my-plugin")
 |**敏感信息管理**|支持 `gradle.properties` 中的 `nexusUsername`|完全相同|
 |**典型场景**|发布 SDK / 公共库给 App 使用|发布构建工具 / 约定插件给团队使用|
 
-## 什么是“插件扩展”（Extension）
+## 如何使用“插件扩展”（Extension）
 
 插件扩展是一个**暴露给用户的配置 DSL 块**。它允许用户通过 `build.gradle` 脚本来自定义插件的行为。
 
